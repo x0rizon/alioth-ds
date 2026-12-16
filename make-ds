@@ -1,0 +1,10 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -eu
+cd "$HOME/alioth-ds"
+exec proot-distro login debian --bind "$PWD:/work" -- bash -ec '
+cd /work
+export PATH=/work/deps/usr/bin:/work/deps/usr/lib/llvm-19/bin:/usr/lib/llvm-19/bin:/usr/bin:/bin
+export BISON_PKGDATADIR=/work/deps/usr/share/bison M4=/work/deps/usr/bin/m4
+export HOSTCFLAGS="-I/work/deps/usr/include -I/work/deps/usr/include/aarch64-linux-gnu" HOSTLDFLAGS="-L/work/deps/usr/lib/aarch64-linux-gnu"
+exec make -C src O=/work/out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- -j3 "$@"
+' bash "$@"

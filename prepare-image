@@ -1,0 +1,24 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+umask 077
+cd "$HOME/alioth-ds"
+[[ $(getprop ro.product.device) == alioth && $(getprop ro.boot.slot_suffix) == _b && $(getprop ro.build.version.incremental) == 1794471770 ]]
+sha256sum -c backup.sha256
+[[ $(su -c 'sha256sum /dev/block/by-name/boot_b' | cut -d' ' -f1) == 59ff3cba5cef3e4da4f9a99bb3b04e83c7eb7d937eac4534002da198bdd3ee32 ]]
+[[ -f build.exit && $(cat build.exit) == 0 ]] || { echo "STOP. Build incomplete or failed"; exit 1; }
+[[ $(cat out/include/config/kernel.release) == "$(uname -r)" ]]
+python check-modules.py
+for option in PID_NS IPC_NS SYSVIPC POSIX_MQUEUE CGROUP_DEVICE DEVTMPFS UTS_NS NET_NS; do
+ grep -qx "CONFIG_${option}=y" out/.config
+done
+work=$(mktemp -d "$PWD/candidate.XXXXXXXX")
+cp out/arch/arm64/boot/Image "$work/kernel"
+cp stock/ramdisk.cpio "$work/"
+mkdir "$work/verify"
+su -c "cd '$work' && /data/adb/magisk/magiskboot repack ../boot_b.original.img candidate.img && cd verify && /data/adb/magisk/magiskboot unpack ../candidate.img"
+cd "$work"
+cmp kernel verify/kernel
+cmp ramdisk.cpio verify/ramdisk.cpio
+[[ $(stat -c %s candidate.img) == 201326592 ]] || { echo "STOP. Image size differs"; exit 1; }
+sha256sum candidate.img > candidate.sha256
+echo "Untested candidate in $work. No partitions written."

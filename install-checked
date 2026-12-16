@@ -1,0 +1,38 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+base="$HOME/alioth-ds"
+[[ "$PWD" == "$base"/candidate.???????? && $(getprop ro.product.device) == alioth && $(getprop ro.boot.slot_suffix) == _b && $(getprop ro.build.version.incremental) == 1794471770 ]] || { echo "STOP. Wrong directory, device, build or slot"; exit 1; }
+original=59ff3cba5cef3e4da4f9a99bb3b04e83c7eb7d937eac4534002da198bdd3ee32
+hashfile() { sha256sum "$1" | cut -d' ' -f1; }
+partitionhash() { su -c 'sha256sum /dev/block/by-name/boot_b' | cut -d' ' -f1; }
+[[ $(hashfile ../boot_b.original.img) == "$original" ]]
+[[ $(su -c 'blockdev --getsize64 /dev/block/by-name/boot_b') == 201326592 ]]
+case "${1:-install}" in
+install)
+  [[ $(cat ../build.exit) == 0 ]]
+  (cd .. && python check-modules.py)
+  sha256sum -c candidate.sha256
+  cmp verify/kernel ../out/arch/arm64/boot/Image
+  cmp verify/ramdisk.cpio ../stock/ramdisk.cpio
+  file=candidate.img
+  expected=$(hashfile "$file")
+  [[ $(partitionhash) == "$original" ]]
+  echo "Only proceed after successful external boot testing, confirmed unlock, no OTA and independent recovery ready."
+  phrase="TESTED WRITE boot_b"
+  ;;
+restore)
+  file=../boot_b.original.img
+  expected=$original
+  phrase="RESTORE boot_b"
+  ;;
+*) exit 1 ;;
+esac
+[[ $(stat -c %s "$file") == 201326592 ]]
+read -r -p "Type $phrase to overwrite boot_b with $file on this installation: " reply
+[[ $reply == "$phrase" ]]
+[[ $(getprop ro.boot.slot_suffix) == _b && $(hashfile "$file") == "$expected" ]]
+trap 'echo "Write or verification failed. DO NOT REBOOT. Restore original and verify."' ERR
+su -c 'dd of=/dev/block/by-name/boot_b bs=1048576 && sync' < "$file"
+[[ $(partitionhash) == "$expected" ]]
+trap - ERR
+echo "Readback verified. No reboot performed."

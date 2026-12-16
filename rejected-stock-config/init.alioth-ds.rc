@@ -1,0 +1,3 @@
+on post-fs
+    insmod ${MAGISKTMP}/rmnet_perf.ko rmnet_perf_ingress_deag=N
+    insmod ${MAGISKTMP}/rmnet_shs.ko

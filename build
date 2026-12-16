@@ -1,0 +1,10 @@
+#!/data/data/com.termux/files/usr/bin/bash
+cd "$HOME/alioth-ds" || exit 1
+exec 9>.build.lock
+flock -n 9 || exit 1
+echo running > build.exit
+./make-ds Image modules > build.log 2>&1
+status=$?
+echo "$status" > build.exit
+tail -10 build.log
+exit "$status"

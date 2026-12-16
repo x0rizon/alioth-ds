@@ -1,0 +1,36 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+umask 077
+cd "$HOME/alioth-ds"
+[[ $(cat build.exit) == 0 && $(getprop ro.boot.slot_suffix) == _b && $(getprop ro.product.device) == alioth && $(getprop ro.build.version.incremental) == 1794471770 ]]
+sha256sum -c backup.sha256
+[[ $(su -c 'sha256sum /dev/block/by-name/boot_b'|cut -d' ' -f1) == 59ff3cba5cef3e4da4f9a99bb3b04e83c7eb7d937eac4534002da198bdd3ee32 ]]
+[[ $(cat out/include/config/kernel.release) == "$(uname -r)" ]]
+cmp proper/.config out/.config
+mkdir test-kit
+mkdir test-kit/verify
+for f in out/techpack/data/drivers/rmnet/*/*.ko out/drivers/media/usb/gspca/gspca_main.ko; do
+ llvm-strip --strip-debug "$f" -o test-kit/$(basename "$f")
+done
+python check-rebuilt.py
+cd test-kit
+cp ../stock/ramdisk.cpio .
+cp ../out/arch/arm64/boot/Image kernel
+python - <<'PY'
+import zlib,pathlib
+p=pathlib.Path
+b=p('kernel').read_bytes()
+i=b.index(b'IKCFG_ST\x1f\x8b')
+conf=zlib.decompress(b[i+8:],31)
+assert conf==p('../out/.config').read_bytes()
+p('kernel.config').write_bytes(conf)
+for o in 'MACH_XIAOMI_ALIOTH SYSVIPC POSIX_MQUEUE PID_NS UTS_NS IPC_NS NET_NS USER_NS CGROUP_DEVICE CGROUP_FREEZER DEVTMPFS SECCOMP_FILTER VETH OVERLAY_FS'.split():
+ assert 'CONFIG_'+o+'=y' in conf.decode().splitlines(),o
+PY
+cp ../rejected-stock-config/init.alioth-ds.rc .
+mb=/data/adb/magisk/magiskboot
+su -c "cd $PWD && $mb cpio ramdisk.cpio 'add 0644 overlay.d/init.alioth-ds.rc init.alioth-ds.rc' 'add 0644 overlay.d/sbin/rmnet_perf.ko rmnet_perf.ko' 'add 0644 overlay.d/sbin/rmnet_shs.ko rmnet_shs.ko' && $mb repack ../boot_b.original.img alioth-ds-test.img && cd verify && $mb unpack ../alioth-ds-test.img && $mb cpio ramdisk.cpio 'extract overlay.d/init.alioth-ds.rc init.alioth-ds.rc' 'extract overlay.d/sbin/rmnet_perf.ko rmnet_perf.ko' 'extract overlay.d/sbin/rmnet_shs.ko rmnet_shs.ko'"
+for f in kernel ramdisk.cpio init.alioth-ds.rc rmnet_perf.ko rmnet_shs.ko; do cmp "$f" "verify/$f"; done
+[[ $(stat -c %s alioth-ds-test.img) == 201326592 ]]
+sha256sum alioth-ds-test.img kernel.config rmnet_perf.ko rmnet_shs.ko > test.sha256
+cat test.sha256

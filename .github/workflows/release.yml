@@ -1,0 +1,46 @@
+name: Kernel release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release-v0.1.0
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v0.1.0
+      BINARY: alioth-ds-v0.1.0-arm64.tar.gz
+      SOURCE: linux-alioth-v0.1.0.tar.gz
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check draft and verify boot-tested kernel
+        run: |
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          gh release download "$TAG" -p "$BINARY"
+          sha256sum -c release/binary.sha256
+          python3 release/verify.py
+      - name: Assemble matching kernel sources
+        run: |
+          bash release/prepare.sh
+          cp release/BUILD.md src/BUILD-alioth.md
+          tar --sort=name --mtime=@0 --owner=0 --group=0 -cf - src | gzip -1 > "$SOURCE"
+          sha256sum "$BINARY" "$SOURCE" > SHA256SUMS
+      - name: Publish verified assets
+        run: |
+          gh release upload "$TAG" "$SOURCE" SHA256SUMS --clobber
+          gh release view "$TAG" --json assets > assets.json
+          python3 - <<'PY'
+          import json, pathlib
+          expected = {name: "sha256:" + digest for digest, name in
+                      (line.split() for line in pathlib.Path("SHA256SUMS").read_text().splitlines())}
+          import hashlib
+          expected["SHA256SUMS"] = "sha256:" + hashlib.sha256(pathlib.Path("SHA256SUMS").read_bytes()).hexdigest()
+          assert {a["name"]: a["digest"] for a in json.load(open("assets.json"))["assets"]} == expected
+          PY
+          gh release edit "$TAG" --draft=false --prerelease --notes-file release/NOTES.md

@@ -28,3 +28,6 @@
 !/POCO-F3-Recovery/backup.sha256
 !/POCO-F3-Recovery/Recovery.ps1
 !/embed-config.patch
+!/.github/
+!/release/
+!/LICENSE

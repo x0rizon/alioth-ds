@@ -1,3 +1,5 @@
+> **Historical notes for one phone only.** A successful boot was later reported by the maintainer. The commands below depend on a private backup, a specific slot and local files. See [README.md](README.md) for release information.
+
 # POCO F3 (alioth) DroidSpaces experiment
 
 Only for the installation captured here, incremental 1794471770, Android 17, November 12 2026, boot_b. The November 28 release label is unverified. Keep the original boot image private. No partition was changed during preparation.

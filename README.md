@@ -9,3 +9,10 @@ This repository preserves the scripts, kernel configuration, patches and [local 
 - Original configuration in running.config, changes in ds.config and target configuration in proper/.config
 
 Keep all boot images, ramdisks and recovery archives private.
+
+To reproduce the changes to the kernel source, extract the linked revision into src and run these commands from the project root.
+
+    patch -d src -p1 < 02.patch
+    patch -d src -p1 < embed-config.patch
+
+The second change embeds the active build configuration. The local xt_qtaguid.c matches the upstream archive, so 01.patch is included only for reference.
